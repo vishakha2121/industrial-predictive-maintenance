@@ -1,0 +1,89 @@
+version: '3.8'
+
+services:
+  backend:
+    build: ./backend
+    container_name: ipm-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://user:password@db:5432/ipm_db
+      - REDIS_URL=redis://redis:6379
+      - DEBUG=False
+    depends_on:
+      - db
+      - redis
+    volumes:
+      - ./backend:/app
+      - ./data:/app/data
+    networks:
+      - ipm-network
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    container_name: ipm-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_URL=http://localhost:8000/api/v1
+      - VITE_WS_URL=ws://localhost:8000/ws
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - ipm-network
+    restart: unless-stopped
+
+  db:
+    image: postgres:15-alpine
+    container_name: ipm-db
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=ipm_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - ipm-network
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: ipm-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - ipm-network
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    container_name: ipm-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+      - ./frontend/dist:/usr/share/nginx/html
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - ipm-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  ipm-network:
+    driver: bridge
